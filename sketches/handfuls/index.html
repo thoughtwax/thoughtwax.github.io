@@ -242,7 +242,8 @@ const SKETCH = {
     vivid: [0.8, 0, 1, 0.01],            // how far webcam colours are pushed toward poster colours
     resample: [0.5, 0.1, 3, 0.05],       // seconds between palette samples
     camera: [0, 0, 0.6, 0.01],           // show the feed faintly underneath
-    hands: true,                         // fingertip dots
+    fingers: [1, 0.5, 2, 0.05],          // size of the finger blobs
+    markers: false,                      // show tracked fingertips (debug)
     swatches: false,                     // show the sampled palette
     reshuffle: () => { built = false; },
   },
@@ -289,15 +290,11 @@ const SKETCH = {
       if (p.outline > 0) ctx.stroke();
     }
 
-    // fingertips: little white specks, like the stray dots between blobs
-    if (p.hands && !s.poster) {
+    // debug only: your fingers are blobs now, so normally nothing gives them away
+    if (p.markers && !s.poster) {
       for (const h of hands) {
-        for (const k of TIPS) dot(ctx, h.pts[k].x, h.pts[k].y, h.pinch && (k === 4 || k === 8) ? 0 : 2.4);
+        for (const k of TIPS) dot(ctx, h.pts[k].x, h.pts[k].y, 2.4);
         if (h.pinch) ring(ctx, h.px, h.py, 6 + Math.sin(s.t * 9) * 1.2);
-      }
-      if (mouse.on && !hands.length) {
-        if (mouse.down) ring(ctx, mouse.x, mouse.y, 6 + Math.sin(s.t * 9) * 1.2);
-        else dot(ctx, mouse.x, mouse.y, 2.4);
       }
     }
 
@@ -331,7 +328,7 @@ const SKETCH = {
 // ---------------------------------------------------------------- state
 const SIZE = 400, C = SIZE / 2, TAU = Math.PI * 2;
 const TIPS = [4, 8, 12, 16, 20];
-const BONES = [3, 4, 6, 7, 8, 10, 11, 12, 14, 15, 16, 18, 19, 20];
+const FINGER = [0.25, 0.24, 0.2, 0.19, 0.15]; // radius per fingertip, as a share of hand size
 
 // The reference's poster palette, used until the camera has something to say.
 const DEFAULT = ['#ff3d00', '#ffec00', '#ffadb4', '#2f80ff', '#49c51f', '#f4f4f0', '#a9a9a9', '#ff2b7f']
@@ -343,6 +340,7 @@ let S_ref = { p: {} }; // the kit's state object, kept for helpers outside the h
 let all = [], built = false, lastSample = -1;
 let colliders = [], gathers = [], hands = [];
 const mouse = { on: false, down: false, x: C, y: C, px: C, py: C, vx: 0, vy: 0, t: 0 };
+const limbs = new Map(); // blobs driven by fingertips or the mouse
 let pixels = null; // last 48×48 sample, for mirror mode
 const GRID = 48;
 
@@ -381,7 +379,7 @@ function build(s) {
   const bright = radii(p.blobs, p.fill, 96).map(R => makeBlob(R, 1));
   bright.forEach((b, k) => { b.slot = k; });
   shadows.forEach((b, k) => { b.slot = k + 3; });
-  all = [...shadows, ...bright];
+  all = [...shadows, ...bright, ...limbs.values()];
   built = true;
   assignColours(true);
 }
@@ -413,7 +411,7 @@ function step(s, h) {
     const a = all[i];
     for (let j = i + 1; j < all.length; j++) {
       const b = all[j];
-      if (a.layer !== b.layer) continue;
+      if (a.layer !== b.layer && !a.kin && !b.kin) continue;
       const dx = b.x - a.x, dy = b.y - a.y;
       const reach = (a.R + b.R) * 1.7;
       if (dx > reach || dx < -reach || dy > reach || dy < -reach) continue;
@@ -423,6 +421,7 @@ function step(s, h) {
       const nx = dx / D, ny = dy / D, ang = Math.atan2(ny, nx);
       const ra = radiusAt(a, ang), rb = radiusAt(b, ang + Math.PI);
       if (ra + rb <= D) continue;
+      if (a.kin || b.kin) { limbContact(a, b, dx, dy, D, nx, ny, h, p); continue; }
       // split along the radical axis of the rest circles, like soap bubbles
       let da = (D * D + a.R * a.R - b.R * b.R) / (2 * D);
       da = Math.max(D * 0.12, Math.min(D * 0.88, da));
@@ -447,6 +446,7 @@ function step(s, h) {
   // hands and mouse: rigid circles that dent and shove both layers
   for (const c of colliders) {
     for (const a of all) {
+      if (a.kin) continue;
       const dx = c.x - a.x, dy = c.y - a.y;
       const reach = a.R * 1.7 + c.r;
       if (dx > reach || dx < -reach || dy > reach || dy < -reach) continue;
@@ -465,6 +465,7 @@ function step(s, h) {
 
   const damp = Math.exp(-2.4 * h);
   for (const a of all) {
+    if (a.kin) { steerLimb(a, h); shape(a, h, p, t); continue; }
     // pull to the middle, a slow swirl, pinches
     let ax = (C - a.x) * p.gather * 0.45, ay = (C - a.y) * p.gather * 0.45;
     const fa = Math.sin(a.x * 0.011 + t * 0.31) + Math.sin(a.y * 0.013 - t * 0.23) + Math.sin((a.x + a.y) * 0.007 + t * 0.17);
@@ -749,26 +750,23 @@ let prevCol = new Map();
 function buildColliders(s, dt) {
   const list = [];
   gathers = [];
+  const want = new Map();
   hands.forEach((hd, hi) => {
     const { pts, size } = hd;
-    const palm = [0, 5, 9, 17].reduce((a, i) => ({ x: a.x + pts[i].x / 4, y: a.y + pts[i].y / 4 }), { x: 0, y: 0 });
-    list.push({ id: hi * 100, x: palm.x, y: palm.y, r: size * 0.62 });
-    const fr = Math.max(4, size * 0.13);
-    for (const i of BONES) {
-      if (hd.pinch && (i === 4 || i === 8 || i === 3 || i === 7)) continue;
-      list.push({ id: hi * 100 + i, x: pts[i].x, y: pts[i].y, r: fr });
-    }
+    // a blob per fingertip: thumb and index a little bigger, pinky smallest
+    TIPS.forEach((k, j) => want.set('h' + hi + k, { x: pts[k].x, y: pts[k].y, R: size * FINGER[j] * s.p.fingers }));
     if (hd.pinch) gathers.push({ x: hd.px, y: hd.py });
   });
   if (!hands.length && mouse.on) {
+    want.set('mouse', { x: mouse.x, y: mouse.y, R: 17 * s.p.fingers });
     if (mouse.down) gathers.push({ x: mouse.x, y: mouse.y });
-    else list.push({ id: 999, x: mouse.x, y: mouse.y, r: 20 });
   }
   if (!s.awake) {
-    // attract mode: an invisible hand idly stirs the pot
+    // attract mode: one stray blob wanders through and stirs the pot
     const a = s.t * 0.45;
-    list.push({ id: 998, x: C + Math.cos(a) * 120, y: C + Math.sin(a * 1.7) * 90, r: 26 });
+    want.set('ghost', { x: C + Math.cos(a) * 120, y: C + Math.sin(a * 1.7) * 90, R: 20 });
   }
+  syncLimbs(want, dt);
   const seen = new Map();
   for (const c of list) {
     const o = prevCol.get(c.id);
@@ -781,6 +779,62 @@ function buildColliders(s, dt) {
   }
   prevCol = seen;
   colliders = list;
+}
+
+// Limbs: ordinary-looking blobs that follow a target instead of the physics.
+// They grow in when a finger shows up and shrink away when it's lost.
+function syncLimbs(want, dt) {
+  for (const [id, w] of want) {
+    let b = limbs.get(id);
+    if (!b) {
+      b = makeBlob(24, 1);
+      Object.assign(b, { kin: true, life: 0, x: w.x, y: w.y, slot: (Math.random() * 8) | 0 });
+      b.r.fill(1);
+      const c = pal[b.slot % pal.length];
+      b.col = c.slice(); b.want = c.slice();
+      limbs.set(id, b);
+      all.push(b);
+    }
+    b.tx = w.x; b.ty = w.y; b.R0 = Math.max(5, Math.min(40, w.R)); b.gone = false;
+  }
+  const e = 1 - Math.exp(-dt * 7);
+  for (const [id, b] of limbs) {
+    if (!want.has(id)) b.gone = true;
+    b.life += ((b.gone ? 0 : 1) - b.life) * e;
+    b.R += (b.R0 * Math.max(b.life, 0.02) - b.R) * e * 1.5;
+    b.area = 0.5 * b.n * b.R * b.R * Math.sin(TAU / b.n);
+    if (b.gone && b.life < 0.03) { limbs.delete(id); all.splice(all.indexOf(b), 1); }
+  }
+}
+
+function steerLimb(a, h) {
+  let vx = (a.tx - a.x) * 28, vy = (a.ty - a.y) * 28;
+  const sp = Math.hypot(vx, vy);
+  if (sp > 1600) { vx *= 1600 / sp; vy *= 1600 / sp; }
+  // keep a smoothed velocity so a flick passes its speed on
+  a.vx += (vx - a.vx) * Math.min(1, h * 30); a.vy += (vy - a.vy) * Math.min(1, h * 30);
+  a.x += a.vx * h; a.y += a.vy * h;
+}
+
+// A limb against anything: the limb stays round and leaves a round dent;
+// an ordinary blob gets shoved and picks up the limb's speed.
+function limbContact(a, b, dx, dy, D, nx, ny, h, p) {
+  if (a.kin && b.kin) {
+    const da = D * a.R / (a.R + b.R);
+    a.cons.push(nx, ny, da); b.cons.push(-nx, -ny, D - da);
+    return;
+  }
+  const L = a.kin ? a : b, B = a.kin ? b : a;
+  const sx = L === a ? 1 : -1; // direction from B toward L is -(n) when L is a
+  const ux = -nx * sx, uy = -ny * sx; // unit vector from B to L
+  B.dents.push(ux * D, uy * D, L.R * 1.02);
+  const ra = radiusAt(B, Math.atan2(uy, ux));
+  const ov = Math.min(B.R + L.R, ra + L.R - D);
+  if (ov <= 0) return;
+  const k = ov * 900 * p.push * h * (B.layer ? 1 : 0.6);
+  B.vx -= ux * k; B.vy -= uy * k;
+  const m = Math.min(1, 9 * h * p.push);
+  B.vx += (L.vx - B.vx) * m; B.vy += (L.vy - B.vy) * m;
 }
 
 function moveMouse(s, pt) {

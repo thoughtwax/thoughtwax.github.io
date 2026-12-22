@@ -1,0 +1,22 @@
+---
+layout: null
+---
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Thoughtwax photos</title>
+    <description>Photos by Emmet Connolly</description>
+    <link>{{ site.url }}/photos/</link>
+    <atom:link href="{{ site.url }}/photos/feed.xml" rel="self" type="application/rss+xml" />
+    {%- assign photos = site.photos | reverse -%}
+    {%- for p in photos limit: 30 %}
+    <item>
+      <title>{{ p.date | date: "%-d %b %Y" }}{% assign t = p.content | strip_html | strip %}{% if t != "" %}: {{ t | truncatewords: 10 | xml_escape }}{% endif %}</title>
+      <description>{{ '<p><img src="' | append: site.url | append: p.src | append: '" alt="' | append: p.alt | append: '"></p>' | append: p.content | xml_escape }}</description>
+      <pubDate>{{ p.date | date_to_rfc822 }}</pubDate>
+      <link>{{ site.url }}{{ p.url }}</link>
+      <guid isPermaLink="true">{{ site.url }}{{ p.url }}</guid>
+    </item>
+    {%- endfor %}
+  </channel>
+</rss>

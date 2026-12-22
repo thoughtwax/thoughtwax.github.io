@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{% include photo-head.html %}
+  {% capture desc %}{{ page.content | strip_html | strip | truncatewords: 30 }}{% endcapture %}
+  <title>{% if desc != "" %}{{ desc | truncatewords: 8 }}{% else %}Photo, {{ page.date | date: "%-d %b %Y" }}{% endif %} — thoughtwax</title>
+  <meta property="og:title" content="Photo by Emmet Connolly, {{ page.date | date: '%-d %b %Y' }}">
+  <meta property="og:description" content="{{ desc | escape }}">
+  <meta property="og:image" content="{{ site.url }}{{ page.src }}">
+  <meta property="og:type" content="article">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body class="ph-single">
+  <div class="ph-page">
+    {% include photo-sidebar.html %}
+    <main class="ph-detail h-entry">
+      <figure class="ph-stage">
+        <img class="u-photo" src="{{ page.src }}" width="{{ page.width }}" height="{{ page.height }}" alt="{{ page.alt | escape }}"{% if page.color %} style="background: {{ page.color }}"{% endif %}>
+      </figure>
+      <aside class="ph-info">
+        {% include photo-info.html p=page %}
+        <p class="ph-pager">
+          {% if page.next %}<a href="{{ page.next.url }}" rel="prev">← Newer</a>{% endif %}
+          {% if page.previous %}<a href="{{ page.previous.url }}" rel="next">Older →</a>{% endif %}
+          <a href="/photos/">All photos</a>
+        </p>
+      </aside>
+    </main>
+  </div>
+</body>
+</html>

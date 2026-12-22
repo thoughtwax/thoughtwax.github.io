@@ -3,3 +3,10 @@ highlighter: pygments
 description: A weblog by Emmet Connolly.
 url: http://thoughtwax.com
 permalink: /:year/:month/:title/
+# Photos: one file per photo in _photos/, written by the importers in _photos_import/.
+# Each gets a page at /photos/<slug>/; the feed is /photos/.
+collections:
+  photos:
+    output: true
+    permalink: /photos/:title/
+

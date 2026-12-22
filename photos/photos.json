@@ -1,0 +1,10 @@
+---
+layout: null
+---
+{%- assign photos = site.photos | reverse -%}
+[
+{%- for p in photos %}
+{%- capture info %}{% include photo-info.html p=p %}{% endcapture %}
+{"u":{{ p.url | jsonify }},"s":{{ p.src | jsonify }},"t":{{ p.thumb | default: p.src | jsonify }},"w":{{ p.width }},"h":{{ p.height }},"a":{{ p.alt | default: "" | jsonify }},"c":{{ p.color | default: "" | jsonify }},"v":{{ p.source | default: "here" | jsonify }},"i":{{ info | strip | jsonify }}}{% unless forloop.last %},{% endunless %}
+{%- endfor %}
+]

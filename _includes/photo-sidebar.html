@@ -1,0 +1,23 @@
+{% assign photo_count = site.photos | size %}
+{% assign newest = site.photos | last %}{% assign oldest = site.photos | first %}
+<header class="ph-side">
+  <h1><a href="/">Thoughtwax</a></h1>
+  <h2><a href="/photos/">Photos</a></h2>
+  <p class="ph-blurb">Pictures by Emmet Connolly, newest first.</p>
+  {% if photo_count > 0 %}<p class="ph-count">{{ photo_count }} photos · {{ oldest.date | date: "%Y" }}–{{ newest.date | date: "%Y" }}</p>{% endif %}
+  {% if include.filters %}
+  {%- assign n_ig = site.photos | where: "source", "instagram" | size -%}
+  {%- assign n_fl = site.photos | where: "source", "flickr" | size -%}
+  {%- assign n_here = photo_count | minus: n_ig | minus: n_fl -%}
+  {%- assign kinds = 0 -%}{%- if n_ig > 0 %}{% assign kinds = kinds | plus: 1 %}{% endif -%}{%- if n_fl > 0 %}{% assign kinds = kinds | plus: 1 %}{% endif -%}{%- if n_here > 0 %}{% assign kinds = kinds | plus: 1 %}{% endif -%}
+  {% if kinds > 1 %}
+  <nav class="ph-filter" aria-label="Show photos from">
+    <a href="/photos/" data-src="" aria-current="true">All</a>
+    {% if n_here > 0 %}<a href="/photos/#here" data-src="here">Posted here</a>{% endif %}
+    {% if n_ig > 0 %}<a href="/photos/#instagram" data-src="instagram">From Instagram</a>{% endif %}
+    {% if n_fl > 0 %}<a href="/photos/#flickr" data-src="flickr">From Flickr</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% endif %}
+  <nav class="ph-nav"><a href="/">Blog</a> · <a href="/notes/">Notes</a> · <a href="/photos/feed.xml">RSS</a></nav>
+</header>

@@ -1,0 +1,17 @@
+---
+layout: photos
+title: Photos — thoughtwax
+---
+{%- comment -%}
+The first screenful is rendered here so the page works without JavaScript.
+js/photos.js lays these out as a masonry grid and adds the rest from /photos/photos.json as you scroll.
+{%- endcomment -%}
+{%- assign photos = site.photos | reverse -%}
+<div class="ph-grid" data-json="/photos/photos.json" data-total="{{ photos | size }}">
+{%- for p in photos limit: 30 %}
+  {% include photo-tile.html p=p %}
+{%- endfor %}
+</div>
+{%- if photos.size == 0 %}
+<p class="ph-empty">No photos yet.</p>
+{%- endif %}

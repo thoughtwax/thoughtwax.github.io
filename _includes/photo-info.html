@@ -1,0 +1,19 @@
+{%- comment -%} The words beside a photo, in the lightbox and on its own page. Takes p = a photo document. {%- endcomment -%}
+{%- assign p = include.p -%}
+{%- case p.source -%}{%- when "instagram" -%}{%- assign via = "Instagram" -%}{%- when "flickr" -%}{%- assign via = "Flickr" -%}{%- else -%}{%- assign via = nil -%}{%- endcase -%}
+<p class="ph-date"><a href="{{ p.url }}" class="ph-hash" aria-label="Permalink">#</a><time datetime="{{ p.date | date_to_xmlschema }}">{{ p.date | date: "%-d %b %Y" }}</time></p>
+{%- assign caption = p.content | strip -%}
+{%- if caption != "" %}
+<div class="ph-caption">{{ p.content }}</div>
+{%- endif %}
+{%- if p.location %}
+<p class="ph-meta ph-loc">{{ p.location }}</p>
+{%- endif %}
+{%- if p.exif %}
+{%- assign e = p.exif -%}
+{%- capture settings -%}{% if e.focal %}{{ e.focal }}{% endif %}{% if e.aperture %}{% if e.focal %} · {% endif %}{{ e.aperture }}{% endif %}{% if e.shutter %}{% if e.focal or e.aperture %} · {% endif %}{{ e.shutter }}{% endif %}{% if e.iso %}{% if e.focal or e.aperture or e.shutter %} · {% endif %}ISO {{ e.iso }}{% endif %}{%- endcapture -%}
+<p class="ph-meta ph-exif">{% if e.camera %}<span>{{ e.camera }}</span>{% endif %}{% if e.lens %}<span>{{ e.lens }}</span>{% endif %}{% if settings != "" %}<span>{{ settings }}</span>{% endif %}</p>
+{%- endif %}
+{%- if via %}
+<p class="ph-meta ph-via">Originally posted to {% if p.source_url %}<a href="{{ p.source_url }}" rel="noopener">{{ via }} ↗</a>{% else %}{{ via }}{% endif %}</p>
+{%- endif %}

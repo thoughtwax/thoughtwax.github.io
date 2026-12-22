@@ -1,0 +1,2 @@
+{%- assign p = include.p -%}
+<a class="ph-tile" href="{{ p.url }}" data-src="{{ p.source | default: 'here' }}" style="aspect-ratio: {{ p.width }} / {{ p.height }};{% if p.color %} background: {{ p.color }};{% endif %}"><img src="{{ p.thumb | default: p.src }}" width="{{ p.width }}" height="{{ p.height }}" alt="{{ p.alt | escape }}" loading="lazy" decoding="async">{% if p.source %}<span class="ph-badge">{% if p.source == "instagram" %}Instagram{% elsif p.source == "flickr" %}Flickr{% endif %}</span>{% endif %}</a>

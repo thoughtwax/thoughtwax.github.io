@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{% include photo-head.html %}
+  <title>{{ page.title }}</title>
+  <meta name="description" content="Photos by Emmet Connolly, newest first.">
+  <meta property="og:title" content="Photos — thoughtwax">
+</head>
+<body class="ph-index">
+  <div class="ph-page">
+    {% include photo-sidebar.html filters=true %}
+    <main class="ph-main">
+      {{ content }}
+    </main>
+  </div>
+  <div class="ph-lb" hidden role="dialog" aria-modal="true" aria-label="Photo">
+    <button class="ph-lb-close" aria-label="Close">×</button>
+    <button class="ph-lb-prev" aria-label="Newer">‹</button>
+    <figure class="ph-stage"><img alt=""></figure>
+    <button class="ph-lb-next" aria-label="Older">›</button>
+    <aside class="ph-info"></aside>
+  </div>
+  <script src="/js/photos.js" defer></script>
+</body>
+</html>

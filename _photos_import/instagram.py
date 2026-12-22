@@ -8,6 +8,7 @@ photo marked "Originally posted to Instagram". Carousels become one photo per sl
 with the post's caption. Videos are skipped. Running it again skips photos already imported.
 """
 import argparse
+import re
 import glob
 import json
 import os
@@ -31,20 +32,59 @@ def fix_text(s):
 
 
 def exif_from_export(media):
-    """Newer exports carry camera info in media_metadata; it never has a place name."""
+    """Camera info from media_metadata. Instagram stores aperture and shutter as APEX values
+    (aperture 2.53 means f/2.4, shutter 4.64 means 1/25s), and names phones only in lens_model."""
     meta = (media.get('media_metadata') or {}).get('photo_metadata') or {}
     data = {}
     for row in meta.get('exif_data') or []:
         data.update(row)
+    lens = (data.get('lens_model') or '').strip()
+    camera = common.camera_name(data.get('device_make'), data.get('device_model'))  # device_id is an opaque id
+    phone = re.match(r'^(.*?)\s+(back|front)\b', lens)
+    if phone and not camera:
+        camera, lens = phone.group(1), ''
+    try:
+        aperture = common.fmt_aperture(2 ** (float(data['aperture']) / 2))
+    except (KeyError, TypeError, ValueError):
+        aperture = None
+    try:
+        shutter = common.fmt_shutter(2 ** -float(data['shutter_speed']))
+    except (KeyError, TypeError, ValueError):
+        shutter = None
     out = {
-        'camera': common.camera_name(data.get('device_make'), data.get('device_model')),  # device_id is an opaque id, not a name
-        'lens': data.get('lens_model'),
+        'camera': camera,
+        'lens': lens or None,
         'focal': common.fmt_focal(data.get('focal_length')),
-        'aperture': common.fmt_aperture(data.get('aperture')),
-        'shutter': common.fmt_shutter(data.get('shutter_speed')),
+        'aperture': aperture,
+        'shutter': shutter,
         'iso': data.get('iso'),
     }
     return {k: v for k, v in out.items() if v}
+
+
+def places(root):
+    """uri -> place name, from the newer posts.json that sits beside posts_1.json (if any).
+    Only the name is used: never the latitude and longitude that are also in there."""
+    out = {}
+    for f in glob.glob(os.path.join(root, '**', 'media', 'posts.json'), recursive=True):
+        with open(f, encoding='utf-8') as fh:
+            data = json.load(fh)
+        for post in data if isinstance(data, list) else []:
+            name, uris = None, []
+            for row in post.get('label_values') or []:
+                if row.get('title') == 'Place':
+                    for d in row.get('dict') or []:
+                        for kv in d.get('dict') or []:
+                            if kv.get('label') == 'Name' and kv.get('value'):
+                                name = fix_text(kv['value'])
+                for m in row.get('media') or []:
+                    uris.append(m.get('uri'))
+            for m in post.get('media') or []:
+                uris.append(m.get('uri'))
+            if name:
+                for u in uris:
+                    out[u] = name
+    return out
 
 
 def posts(root):
@@ -73,6 +113,7 @@ def main():
         root = tmp
 
     have = common.existing_slugs(args.repo)
+    where = places(root)
     added = skipped = videos = 0
     for post in posts(root):
         media = post.get('media') or []
@@ -95,7 +136,8 @@ def main():
                 skipped += 1
                 continue
             fm, exif = common.save_images(path, args.repo, date.year, slug)
-            fm.update(source='instagram', source_url=args.profile, exif=exif or exif_from_export(m))
+            fm.update(source='instagram', source_url=args.profile, exif=exif or exif_from_export(m),
+                      location=where.get(uri))
             common.write_doc(args.repo, date, slug, fm, common.caption_markdown(caption))
             have.add(slug)
             added += 1

@@ -78,7 +78,7 @@ def main():
     files = index_files(root)
     have = common.existing_slugs(args.repo)
 
-    added = skipped = private = missing = 0
+    added = skipped = private = missing = crossposts = 0
     for mpath in sorted(metas):
         with open(mpath, encoding='utf-8') as fh:
             meta = json.load(fh)
@@ -89,6 +89,10 @@ def main():
             continue
         if (meta.get('privacy') or 'public') != 'public' and not args.include_private:
             private += 1
+            continue
+        tags = {(t.get('tag') or '').lower() for t in meta.get('tags') or []}
+        if 'ifttt' in tags or 'via instagram' in (meta.get('description') or '').lower():
+            crossposts += 1  # copies of Instagram posts, which come in from the Instagram export
             continue
         img = files.get(pid)
         if not img:
@@ -108,7 +112,7 @@ def main():
         print(f'{date:%Y-%m-%d} {slug}')
         if args.limit and added >= args.limit:
             break
-    print(f'\nAdded {added} photos. Skipped {skipped} already imported, {private} not public, '
+    print(f'\nAdded {added} photos. Skipped {skipped} already imported, {private} not public, {crossposts} Instagram cross-posts, '
           f'{missing} with no image file (videos, or a data zip not in the folder).')
 
 
